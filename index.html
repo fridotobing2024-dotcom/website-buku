@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web OPAC dan Sirkulasi Perpustakaan Terintegrasi SIAKAD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ========== HALAMAN LOGIN ========== -->
+<section id="login">
+  <div class="lhero">
+    <h1>Perpustakaan Terpadu</h1>
+    <p>Web OPAC dan modul sirkulasi yang terhubung dengan SIAKAD dan Payment Gateway QRIS.</p>
+    <ul class="larch">
+      <li><b>Data Layer</b>PostgreSQL untuk katalog, anggota, dan transaksi</li>
+      <li><b>Application Layer</b>Web OPAC, modul sirkulasi, aturan denda</li>
+      <li><b>Integration Layer</b>API Gateway ke SIAKAD dan QRIS</li>
+      <li><b>Technology Layer</b>Redis cache dan container runtime</li>
+    </ul>
+  </div>
+  <form id="loginForm" class="lcard">
+    <h2>Masuk ke sistem</h2>
+    <div class="tabs" id="ltabs">
+      <button type="button" data-lrole="student" class="on">Mahasiswa</button>
+      <button type="button" data-lrole="admin">Admin pustakawan</button>
+    </div>
+    <div id="fStudent">
+      <label>NIM<input id="lNim" list="nimList" autocomplete="off" inputmode="numeric" placeholder="Contoh: 2210001"></label>
+      <label>Nama lengkap<input id="lName" autocomplete="off"></label>
+      <label>Program studi<input id="lProdi" value="Teknik Informatika"></label>
+    </div>
+    <div id="fAdmin" hidden>
+      <label>Nama pengguna<input id="lUser" placeholder="Contoh: pustakawan01"></label>
+    </div>
+    <label>Kata sandi<input id="lPass" type="password" placeholder="Bebas, tidak divalidasi"></label>
+    <button class="btn wide" type="submit">Masuk</button>
+    <div class="demo"><span>Akun demo, klik untuk mengisi otomatis</span><div id="demoChips"></div></div>
+    <p class="hint">Mode presentasi: login bebas dan data hanya ada di memori. Muat ulang halaman mengembalikan data awal.</p>
+  </form>
+  <datalist id="nimList"></datalist>
+</section>
+
+<!-- ========== APLIKASI ========== -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><h1>Perpustakaan Terpadu</h1><p id="roleLabel"></p></div>
+    <div class="who"><span id="userChip"></span><button class="btn ghost sm" id="btnLogout">Keluar</button></div>
+  </header>
+  <nav class="nav" id="nav" aria-label="Menu utama"></nav>
+
+  <main>
+    <!-- Mahasiswa -->
+    <section class="panel" id="p-student-catalog">
+      <div class="filters">
+        <input id="q" type="search" placeholder="Cari judul, pengarang, atau ISBN" aria-label="Cari katalog">
+        <select id="cat" aria-label="Filter kategori"></select>
+      </div>
+      <div id="catalog" class="grid"></div>
+    </section>
+
+    <section class="panel" id="p-student-loans" hidden>
+      <div class="card" id="profile"></div>
+      <div class="card"><h2>Buku yang sedang dipinjam</h2><div id="loans"></div></div>
+      <div class="card"><h2>Pengajuan menunggu di konter</h2><div id="myResv"></div></div>
+      <div class="card" id="fineBox"></div>
+    </section>
+
+    <section class="panel" id="p-student-clear" hidden>
+      <div class="card">
+        <h2>Syarat wisuda dan yudisium</h2>
+        <p>Surat bebas pustaka terbit jika semua buku sudah kembali dan denda Rp 0.</p>
+        <button class="btn" id="btnClear">Cek status bebas pustaka</button>
+      </div>
+      <div id="clearOut"></div>
+    </section>
+
+    <!-- Admin -->
+    <section class="panel" id="p-admin-dash" hidden>
+      <div class="stats" id="stats"></div>
+      <div class="cols">
+        <div class="card"><h2>Peminjaman terlambat</h2><div id="lateList"></div></div>
+        <div class="card"><h2>Buku paling sering dipinjam</h2><div id="topBooks"></div></div>
+      </div>
+    </section>
+
+    <section class="panel" id="p-admin-circ" hidden>
+      <div class="cols">
+        <div class="card">
+          <h2>Input peminjaman langsung</h2>
+          <form id="dirForm">
+            <label>NIM mahasiswa<input id="dNim" list="nimList" autocomplete="off" required placeholder="Ketik atau pilih NIM"></label>
+            <label>Buku<select id="dBook"></select></label>
+            <div class="two">
+              <label>Tanggal pinjam<input id="dStart" type="date" required></label>
+              <label>Lama pinjam<select id="dDays"><option value="3">3 hari</option><option value="7" selected>7 hari</option><option value="14">14 hari</option></select></label>
+            </div>
+            <button class="btn" type="submit">Validasi SIAKAD dan proses pinjam</button>
+          </form>
+          <div id="siakadCard"></div>
+          <div id="borrowMsg" class="msg" hidden></div>
+        </div>
+        <div class="card">
+          <h2>Pengembalian buku</h2>
+          <form id="retForm">
+            <label>Peminjaman aktif<select id="retSel"></select></label>
+            <label>Tanggal kembali (simulasi)<input id="retDate" type="date" required></label>
+            <div class="row">
+              <button type="button" class="btn ghost" data-late="0">Hari ini</button>
+              <button type="button" class="btn ghost" data-late="7">+7 hari</button>
+              <button type="button" class="btn ghost" data-late="14">+14 hari</button>
+            </div>
+            <p id="retHint" class="hint"></p>
+            <button class="btn" type="submit">Proses pengembalian</button>
+          </form>
+          <div id="returnMsg" class="msg" hidden></div>
+        </div>
+      </div>
+      <div class="card"><h2>Antrean pengajuan dari Web OPAC</h2><div id="resvTable"></div></div>
+    </section>
+
+    <section class="panel" id="p-admin-students" hidden>
+      <div class="card">
+        <h2>Data mahasiswa</h2>
+        <input id="sq" type="search" placeholder="Cari nama atau NIM" aria-label="Cari mahasiswa">
+        <div id="stuTable"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="p-admin-books" hidden>
+      <div class="card">
+        <h2>Tambah judul baru</h2>
+        <form id="addForm" class="formgrid">
+          <label>Judul<input id="nTitle" required></label>
+          <label>Pengarang<input id="nAuthor" required></label>
+          <label>ISBN<input id="nIsbn" placeholder="978-..." required></label>
+          <label>Kategori<input id="nCat" list="catList" required></label>
+          <label>Jumlah eksemplar<input id="nStock" type="number" min="1" value="1" required></label>
+          <div class="end"><button class="btn" type="submit">Simpan ke katalog</button></div>
+        </form>
+        <datalist id="catList"></datalist>
+      </div>
+      <div class="card"><h2>Data buku dan stok</h2><div id="bookTable"></div></div>
+    </section>
+
+    <section class="panel" id="p-admin-loans" hidden>
+      <div class="card">
+        <h2>Riwayat peminjaman</h2>
+        <div class="filters">
+          <input id="lq" type="search" placeholder="Cari nama, NIM, atau judul buku" aria-label="Cari peminjaman">
+          <select id="lf"><option value="">Semua status</option><option value="active">Sedang dipinjam</option><option value="late">Terlambat</option><option value="done">Sudah kembali</option></select>
+        </div>
+        <div id="allLoans"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="p-admin-monitor" hidden>
+      <div class="card"><h2>Arsitektur empat lapisan</h2><div class="layers" id="layers"></div></div>
+      <div class="card"><h2>Layanan terhubung</h2><div id="services" class="services"></div></div>
+    </section>
+  </main>
+
+  <details class="logpanel">
+    <summary>Log API Gateway dan aktivitas sistem <span id="logCount"></span></summary>
+    <div class="logtools"><button class="btn ghost sm" id="btnClearLog">Kosongkan log</button></div>
+    <div id="log" aria-live="polite"></div>
+  </details>
+</div>
+
+<dialog id="modal"><div id="modalBody"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
